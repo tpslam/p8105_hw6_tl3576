@@ -143,7 +143,7 @@ proposed_model = lm(
 summary(proposed_model)
 ```
 
-I proposed a model based on the hypothesized structure of birthweight. Physical size at birth (`bhead`, `blength`) and gestational age (`gaweeks`) are the most direct determinants. Baby's sex, maternal weight at delivery (`delwt`), maternal race, smoking during pregnancy (`smoken`), `parity`, and family income capture biological, behavioral, and socioeconomic influences. I left out `ppwt` and `wtgain` because `delwt` is roughly their sum. I also left out `frace`, which overlaps with `mrace`, and `menarche`, `momage`, `mheight`, and `ppbmi`, which I did not expect to add much beyond the included variables.
+I proposed a model based on the hypothesized structure of birthweight. Physical size at birth (`bhead`, `blength`) and gestational age (`gaweeks`) are the most direct determinants. Baby's sex, maternal weight at delivery (`delwt`), maternal race, smoking during pregnancy (`smoken`), `parity`, and family income capture biological, behavioral, and socioeconomic influences. I left out `ppwt` and `wtgain` because `delwt` is roughly their sum. I also left out `frace`, which overlaps with `mrace`, and `menarche`, `momage`, `mheight`, and `ppbmi`, which I do not expect to add much beyond the included variables.
 
 ```{r}
 birthweight_df |>
@@ -160,4 +160,61 @@ birthweight_df |>
   )
 ```
 
+The residuals are centered around zero and have roughly constant spread for fitted birthweights between about 2,000 and 4,000 g, with the trend line staying close to the zero line across that range (residual standard deviation of `r round(sigma(proposed_model), 1)` g). The model fits poorly at the low end. For the lightest babies (fitted values below about 1,500 g), the trend line rises well above zero, meaning the model underpredicts their weight. These points are few in number (`r sum(fitted(proposed_model) < 1500)` babies have fitted weights below 1,500 g), but they show that the linear model is less reliable for very low birthweight infants.
 
+```{r}
+cv_df =
+  crossv_mc(birthweight_df, n = 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test  = map(test, as_tibble)
+  ) |>
+  mutate(
+    mod_main = map(
+      train,
+      \(df) lm(bwt ~ blength + gaweeks, data = df)
+    ),
+    mod_interact = map(
+      train,
+      \(df) lm(bwt ~ bhead * blength * babysex, data = df)
+    ),
+    mod_proposed = map(
+      train,
+      \(df) lm(bwt ~ bhead + blength + gaweeks + babysex + smoken + wtgain + ppbmi + mrace, data = df)
+    ),
+    rmse_main = map2_dbl(mod_main, test, \(m, d) rmse(m, d)),
+    rmse_interact = map2_dbl(mod_interact, test, \(m, d) rmse(m, d)),
+    rmse_proposed = map2_dbl(mod_proposed, test, \(m, d) rmse(m, d))
+  )
+```
+
+```{r}
+cv_df |>
+  select(starts_with("rmse_")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    values_to = "rmse",
+    names_prefix = "rmse_"
+  ) |>
+  mutate(
+    model = fct_recode(
+      model,
+      "Length + Gestational Age (main effects)" = "main",
+      "Head * Length * Sex (all interactions)" = "interact",
+      "Proposed Model" = "proposed"
+    ),
+    model = fct_reorder(model, rmse)
+  ) |>
+  ggplot(aes(x = model, y = rmse, fill = model)) +
+  geom_violin(alpha = 0.7, show.legend = FALSE) +
+  geom_boxplot(width = 0.15, fill = "white", outlier.shape = NA) +
+  scale_x_discrete(guide = guide_axis(n.dodge = 2)) +
+  labs(
+    title = "Cross-Validated Prediction Error Across Models",
+    x = "Model",
+    y = "RMSE (g)"
+  )
+```
+
+Cross-validated prediction error was compared across 100 random splits. The model using only length at birth and gestational age had the highest mean RMSE (`r round(mean(cv_df$rmse_main), 1)` g), followed by the head circumference, length, and sex model with all interactions (`r round(mean(cv_df$rmse_interact), 1)` g). My proposed model had the lowest mean RMSE (`r round(mean(cv_df$rmse_proposed), 1)` g), about `r round(mean(cv_df$rmse_interact) - mean(cv_df$rmse_proposed), 1)` g below the interaction model and `r round(mean(cv_df$rmse_main) - mean(cv_df$rmse_proposed), 1)` g below the main-effects model. Based on cross-validated prediction error, I would choose the proposed model.
