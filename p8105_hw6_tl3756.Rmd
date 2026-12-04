@@ -7,7 +7,6 @@ output: github_document
 library(tidyverse)
 library(p8105.datasets)
 library(broom)
-library(patchwork)
 
 data("weather_df")
 
@@ -25,4 +24,61 @@ scale_fill_discrete = scale_fill_viridis_d
 set.seed(8105)
 ```
 
+# Problem 2
 
+```{r}
+central_park_df =
+  weather_df |>
+  filter(name == "CentralPark_NY") |>
+  select(tmax, tmin, prcp)
+```
+
+```{r}
+boot_results =
+  central_park_df |>
+  modelr::bootstrap(n = 5000) |>
+  mutate(
+    models = map(strap, \(df) lm(tmax ~ tmin + prcp, data = df)),
+    glance_res = map(models, glance),
+    tidy_res = map(models, tidy)
+  ) |>
+  mutate(
+    r_squared = map_dbl(glance_res, \(df) pull(df, r.squared)),
+    beta_ratio = map_dbl(tidy_res, \(df) {
+      b1 = df |> filter(term == "tmin") |> pull(estimate)
+      b2 = df |> filter(term == "prcp") |> pull(estimate)
+      b1 / b2
+    })
+  ) |>
+  select(.id, r_squared, beta_ratio)
+```
+
+```{r}
+boot_results |>
+  ggplot(aes(x = r_squared)) +
+  geom_density(aes(fill = "density"), alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = expression("Bootstrap distribution of " * hat(r)^2),
+    x = expression(hat(r)^2),
+    y = "Density"
+  )
+```
+
+The bootstrap distribution of $\hat{r}^2$ is unimodal, roughly symmetric, and centered near `r round(median(boot_results$r_squared), 3)`, with a slight left skew. Across the 5000 resamples, $\hat{r}^2$ ranged from `r round(min(boot_results$r_squared), 3)` to `r round(max(boot_results$r_squared), 3)`, which indicates that `tmin` and `prcp` explain about `r round(100 * median(boot_results$r_squared), 1)`% of the variation in `tmax`, and that this estimate is stable. The 95% confidence interval is (`r round(quantile(boot_results$r_squared, 0.025), 3)`, `r round(quantile(boot_results$r_squared, 0.975), 3)`).
+
+```{r}
+boot_results |>
+  filter(
+    beta_ratio > quantile(beta_ratio, 0.01),
+    beta_ratio < quantile(beta_ratio, 0.99)
+  ) |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_density(aes(fill = "density"), alpha = 0.6, show.legend = FALSE) +
+  labs(
+    title = expression("Bootstrap distribution of " * hat(beta)[1] / hat(beta)[2]),
+    x = expression(hat(beta)[1] / hat(beta)[2]),
+    y = "Density"
+  )
+```
+
+The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is sharply peaked just below zero. It is extremely heavy-tailed with long tails in both directions. This instability arises because the `prcp` coefficient is close to zero. When $\hat{\beta}_2$ lands near zero, the ratio becomes large in magnitude, and when it changes sign across resamples, the ratio switches between negative and positive values. The 95% confidence interval is (`r format(round(quantile(boot_results$beta_ratio, 0.025), 1), big.mark = ",")`, `r format(round(quantile(boot_results$beta_ratio, 0.975), 1), big.mark = ",")`), which is wide and indicates that the data do not determine the ratio precisely.
