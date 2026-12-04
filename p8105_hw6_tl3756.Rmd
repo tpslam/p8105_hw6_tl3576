@@ -129,8 +129,34 @@ birthweight_df =
     malform = factor(
       malform,
       levels = c(0, 1),
-      labels = c("abesent", "present")
+      labels = c("absent", "present")
     )
+  )
+```
+
+```{r}
+proposed_model = lm(
+  bwt ~ babysex + bhead + blength + gaweeks + delwt + mrace + smoken + parity + fincome,
+  data = birthweight_df
+)
+
+summary(proposed_model)
+```
+
+I proposed a model based on the hypothesized structure of birthweight. Physical size at birth (`bhead`, `blength`) and gestational age (`gaweeks`) are the most direct determinants. Baby's sex, maternal weight at delivery (`delwt`), maternal race, smoking during pregnancy (`smoken`), `parity`, and family income capture biological, behavioral, and socioeconomic influences. I left out `ppwt` and `wtgain` because `delwt` is roughly their sum. I also left out `frace`, which overlaps with `mrace`, and `menarche`, `momage`, `mheight`, and `ppbmi`, which I did not expect to add much beyond the included variables.
+
+```{r}
+birthweight_df |>
+  add_predictions(proposed_model) |>
+  add_residuals(proposed_model) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.5, color = "gray") +
+  geom_smooth(color = "blue", se = FALSE) +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
+  labs(
+    title = "Residuals vs Fitted Values",
+    x = "Fitted Birthweight (g)",
+    y = "Residual (g)"
   )
 ```
 
