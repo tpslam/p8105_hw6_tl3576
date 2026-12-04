@@ -1,0 +1,28 @@
+---
+title: "Homework 6"
+output: github_document
+---
+
+```{r setup, include = FALSE}
+library(tidyverse)
+library(p8105.datasets)
+library(broom)
+library(patchwork)
+
+data("weather_df")
+
+knitr::opts_chunk$set(
+  fig.width = 8,
+  fig.asp = 0.6,
+  out.width = "90%"
+)
+
+theme_set(theme_minimal() + theme(legend.position = "bottom"))
+
+scale_colour_discrete = scale_colour_viridis_d
+scale_fill_discrete = scale_fill_viridis_d
+
+set.seed(8105)
+```
+
+
