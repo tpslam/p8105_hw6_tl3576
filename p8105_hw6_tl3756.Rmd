@@ -80,5 +80,25 @@ boot_results |>
     y = "Density"
   )
 ```
-
 The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is sharply peaked just below zero. It is extremely heavy-tailed with long tails in both directions. This instability arises because the `prcp` coefficient is close to zero. When $\hat{\beta}_2$ lands near zero, the ratio becomes large in magnitude, and when it changes sign across resamples, the ratio switches between negative and positive values. The 95% confidence interval is (`r format(round(quantile(boot_results$beta_ratio, 0.025), 1), big.mark = ",")`, `r format(round(quantile(boot_results$beta_ratio, 0.975), 1), big.mark = ",")`), which is wide and indicates that the data do not determine the ratio precisely.
+
+```{r}
+boot_results |>
+  summarize(
+    r2_lower = quantile(r_squared, 0.025),
+    r2_upper = quantile(r_squared, 0.975),
+    beta_ratio_lower = quantile(beta_ratio, 0.025),
+    beta_ratio_upper = quantile(beta_ratio, 0.975)
+  ) |>
+  knitr::kable(
+    digits = 3,
+    format.args = list(big.mark = ","),
+    col.names = c(
+      "$\\hat{r}^2$ lower",
+      "$\\hat{r}^2$ upper",
+      "$\\hat{\\beta}_1/\\hat{\\beta}_2$ lower",
+      "$\\hat{\\beta}_1/\\hat{\\beta}_2$ upper"
+    )
+  )
+```
+
